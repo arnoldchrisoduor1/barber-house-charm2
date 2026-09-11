@@ -1,21 +1,26 @@
 name: haus-wellness
 
-# Production: https://hauseoftech.com (web) · https://api.hauseoftech.com (API)
-# Local dev origins kept in CORS for testing on :3001 / :18432.
+# Secrets and config live in one .env (repo root .env → copied to infra/docker/.env).
+# No passwords/JWT/S3 secrets are hardcoded here.
+#
+# Local:  cp ../../.env.example ../../.env && cp ../../.env .env
+#   or:   cp ../../.env.example .env
+# Prod:   compose.yml + compose.prod.yml (+ compose.shared.yml on shared droplet)
 
 services:
   postgres:
     image: postgres:16-alpine
+    env_file: .env
     environment:
-      POSTGRES_USER: haus
-      POSTGRES_PASSWORD: haus
-      POSTGRES_DB: haus
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
     ports:
       - "15432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U haus -d haus"]
+      test: ["CMD-SHELL", "pg_isready -U \"${POSTGRES_USER}\" -d \"${POSTGRES_DB}\""]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -39,9 +44,10 @@ services:
   minio:
     image: minio/minio:latest
     command: server /data --console-address ":9001"
+    env_file: .env
     environment:
-      MINIO_ROOT_USER: minio
-      MINIO_ROOT_PASSWORD: minio12345
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY}
     ports:
       - "19000:9000"
       - "19001:9001"
@@ -49,12 +55,14 @@ services:
       - miniodata:/data
 
   migrate:
+    image: haus-wellness-api:deploy
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.api
     command: ["/app/migrate", "up"]
+    env_file: .env
     environment:
-      DATABASE_URL: postgres://haus:haus@postgres:5432/haus?sslmode=disable
+      DATABASE_URL: ${DATABASE_URL}
       MIGRATIONS_PATH: /app/migrations
     volumes:
       - ../../infra/migrations:/app/migrations:ro
@@ -64,32 +72,34 @@ services:
     restart: "no"
 
   api:
+    image: haus-wellness-api:deploy
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.api
+    env_file: .env
     environment:
-      APP_ENV: local
-      HTTP_ADDR: ":8080"
-      DATABASE_URL: postgres://haus:haus@postgres:5432/haus?sslmode=disable
-      REDIS_URL: redis://redis:6379/0
-      JWT_ACCESS_SECRET: dev-access-secret-change-me
-      JWT_REFRESH_SECRET: dev-refresh-secret-change-me
-      JWT_ACCESS_TTL: 24h
-      CORS_ORIGINS: https://hauseoftech.com,https://www.hauseoftech.com,http://localhost:3000,http://127.0.0.1:3000,http://localhost:3001,http://127.0.0.1:3001
-      S3_ENDPOINT: http://minio:9000
-      S3_ACCESS_KEY: minio
-      S3_SECRET_KEY: minio12345
-      S3_BUCKET: haus-media
-      S3_USE_SSL: "false"
-      SMTP_HOST: mailhog
-      SMTP_PORT: "1025"
-      SMTP_FROM: noreply@hausofwellness.local
-      # Local MailHog receives mail. For production override via .env:
-      # SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_USE_STARTTLS=true
-      # EMAIL_FROM_ADDRESS / EMAIL_FROM_NAME, EMAIL_DRY_RUN=false, PUBLIC_WEB_URL
-      # See docs/ops-smtp-checklist.md
-      # EMAIL_DRY_RUN: "false"
-      PUBLIC_WEB_URL: http://localhost:3001
+      APP_ENV: ${APP_ENV:-local}
+      HTTP_ADDR: ${HTTP_ADDR:-:8080}
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-24h}
+      CORS_ORIGINS: ${CORS_ORIGINS}
+      PUBLIC_WEB_URL: ${PUBLIC_WEB_URL}
+      S3_ENDPOINT: ${S3_ENDPOINT}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_BUCKET: ${S3_BUCKET:-haus-media}
+      S3_USE_SSL: ${S3_USE_SSL:-false}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_USE_STARTTLS: ${SMTP_USE_STARTTLS:-false}
+      SMTP_FROM: ${SMTP_FROM:-noreply@hausofwellness.local}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-Haus of Wellness}
+      EMAIL_DRY_RUN: ${EMAIL_DRY_RUN:-true}
     ports:
       - "18432:8080"
     depends_on:
@@ -104,14 +114,16 @@ services:
     restart: unless-stopped
 
   worker:
+    image: haus-wellness-api:deploy
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.api
     command: ["/app/worker"]
+    env_file: .env
     environment:
-      APP_ENV: local
-      DATABASE_URL: postgres://haus:haus@postgres:5432/haus?sslmode=disable
-      REDIS_URL: redis://redis:6379/0
+      APP_ENV: ${APP_ENV:-local}
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
     depends_on:
       postgres:
         condition: service_healthy
@@ -120,14 +132,16 @@ services:
     restart: unless-stopped
 
   web:
+    image: haus-wellness-web:deploy
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.web
       args:
-        NEXT_PUBLIC_API_URL: https://api.hauseoftech.com
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+    env_file: .env
     environment:
-      NEXT_PUBLIC_API_URL: https://api.hauseoftech.com
-      API_URL: http://api:8080
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
+      API_URL: ${API_URL:-http://api:8080}
     ports:
       - "3001:3000"
     depends_on:
@@ -144,7 +158,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 12
-      start_period: 30s 
+      start_period: 30s
     restart: unless-stopped
 
   caddy:
@@ -152,10 +166,7 @@ services:
     ports:
       - "80:80"
       - "443:443"
-    # Do NOT set dns: 127.0.0.11 — that makes ExtServers loop and ACME
-    # (Let's Encrypt) fails with "server misbehaving". Host daemon.json
-    # already sets 8.8.8.8/1.1.1.1; Docker embedded DNS then resolves both
-    # service names (web/api) and external ACME hosts.
+    # Do NOT set dns: 127.0.0.11 — see prior ACME note.
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddydata:/data

@@ -104,30 +104,68 @@ _containers_seed_optional() {
   fi
 }
 
+_containers_sync_compose_files() {
+  log_info "Syncing compose + migrations to server via rsync (does not need git push)…"
+  if ! command -v rsync >/dev/null 2>&1; then
+    log_warn "rsync missing — falling back to scp of compose files"
+    scp -o IdentitiesOnly=yes -i "$DEPLOY_SSH_KEY" \
+      "${DEPLOY_ROOT}/infra/docker/compose.yml" \
+      "${DEPLOY_ROOT}/infra/docker/compose.prod.yml" \
+      "${DEPLOY_ROOT}/infra/docker/compose.shared.yml" \
+      "${DEPLOY_ROOT}/infra/docker/Caddyfile" \
+      "${DEPLOY_ROOT}/infra/docker/docker-entrypoint-web.sh" \
+      "${DEPLOY_USER}@${DEPLOY_HOST}:$(deploy_remote_compose_dir)/" || return 1
+    return 0
+  fi
+  ssh_cmd "mkdir -p '$(deploy_remote_compose_dir)' '${DEPLOY_REMOTE_DIR}/infra/migrations'"
+  rsync -az -e "ssh -o IdentitiesOnly=yes -i ${DEPLOY_SSH_KEY}" \
+    "${DEPLOY_ROOT}/infra/docker/compose.yml" \
+    "${DEPLOY_ROOT}/infra/docker/compose.prod.yml" \
+    "${DEPLOY_ROOT}/infra/docker/compose.shared.yml" \
+    "${DEPLOY_ROOT}/infra/docker/Caddyfile" \
+    "${DEPLOY_ROOT}/infra/docker/docker-entrypoint-web.sh" \
+    "${DEPLOY_USER}@${DEPLOY_HOST}:$(deploy_remote_compose_dir)/" || return 1
+  rsync -az -e "ssh -o IdentitiesOnly=yes -i ${DEPLOY_SSH_KEY}" \
+    "${DEPLOY_ROOT}/infra/migrations/" \
+    "${DEPLOY_USER}@${DEPLOY_HOST}:${DEPLOY_REMOTE_DIR}/infra/migrations/" || return 1
+  change_record "[synced]    compose + migrations → server via rsync"
+  log_ok "Compose files synced"
+}
+
 # Keep :deploy + :previous (+ a few :pre-*); prune everything else.
 _containers_prune_server() {
+  log_step_start "prune" "Server Docker prune"
   log_info "Pruning unused Docker data on server (keeping :deploy and :previous)…"
   ssh_cmd "
     set +e
-    # Remove dangling / unused images not referenced by a container
-    docker image prune -f
+    echo '=== before prune ==='
+    docker system df || true
+    echo '=== image prune ==='
+    docker image prune -af --filter 'until=24h'
+    echo '=== container prune ==='
     docker container prune -f
-    docker builder prune -f --filter until=24h 2>/dev/null
+    echo '=== builder prune ==='
+    docker builder prune -af --filter 'until=24h' 2>/dev/null || docker builder prune -f
+    echo '=== volume prune (anonymous only) ==='
+    docker volume prune -f
     # Drop old dated pre-* tags beyond the newest 3 per repo
     for repo in haus-wellness-api haus-wellness-web; do
-      docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' \"\$repo\" \
-        | awk '\$1 ~ /:pre-/ { print }' \
+      docker images --format '{{.Repository}}:{{.Tag}}' \"\$repo\" \
+        | awk -F: '\$2 ~ /^pre-/ { print \$0 }' \
         | sort -r \
         | tail -n +4 \
-        | while read -r ref id; do
+        | while read -r ref; do
+            echo \"removing old tag \$ref\"
             docker rmi \"\$ref\" 2>/dev/null || true
           done
     done
-    docker system df 2>/dev/null | head -20
+    echo '=== after prune ==='
+    docker system df || true
+    docker images | grep -E 'haus-wellness|REPOSITORY' || true
     set -e
   " || true
   change_record "[pruned]    server docker (kept :deploy + :previous)"
-  log_ok "Server Docker prune done"
+  log_step_ok "prune" "Server Docker prune"
 }
 
 # Restore :previous → :deploy and recreate app containers. DB is NOT reverted.
@@ -193,6 +231,11 @@ containers_up() {
 
   _containers_ensure_env || {
     log_step_fail "docker" "compose up" ".env missing"
+    return 1
+  }
+
+  _containers_sync_compose_files || {
+    log_step_fail "docker" "compose sync" "rsync/scp failed"
     return 1
   }
 

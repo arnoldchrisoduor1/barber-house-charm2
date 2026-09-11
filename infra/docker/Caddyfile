@@ -2,10 +2,13 @@
   email admin@hauseoftech.com
 }
 
-hauseoftech.com, www.hauseoftech.com {
+# Dedicated-host / Caddy edge (NOT used on the shared Nginx droplet —
+# see compose.shared.yml). Kept for single-tenant VPS experiments.
+
+wellness.hauseoftech.com {
   reverse_proxy http://web:3000
 }
 
-api.hauseoftech.com {
+api.wellness.hauseoftech.com {
   reverse_proxy http://api:8080
 }

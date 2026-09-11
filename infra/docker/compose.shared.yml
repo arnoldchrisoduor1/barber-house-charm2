@@ -1,0 +1,43 @@
+# Shared-server overrides for 204.48.30.58 (host Nginx owns :80/:443).
+# Secrets still come only from infra/docker/.env (same file for API + web).
+
+name: haus-wellness
+
+services:
+  postgres:
+    ports: !override
+      - "127.0.0.1:15432:5432"
+
+  redis:
+    ports: !override
+      - "127.0.0.1:16379:6379"
+
+  minio:
+    ports: !override
+      - "127.0.0.1:19000:9000"
+      - "127.0.0.1:19001:9001"
+
+  migrate:
+    image: haus-wellness-api:deploy
+    pull_policy: never
+
+  api:
+    image: haus-wellness-api:deploy
+    pull_policy: never
+    ports: !override
+      - "127.0.0.1:8081:8080"
+
+  worker:
+    image: haus-wellness-api:deploy
+    pull_policy: never
+
+  web:
+    image: haus-wellness-web:deploy
+    pull_policy: never
+    ports: !override
+      - "127.0.0.1:3081:3000"
+
+  caddy:
+    profiles: ["caddy"]
+    ports: !override
+      - "127.0.0.1:2019:2019"

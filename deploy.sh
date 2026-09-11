@@ -73,8 +73,12 @@ action_full_deploy() {
   ssh_setup_keys || { _end_run; return 1; }
   ssh_offer_config_alias
   build_local || { _end_run; return 1; }
-  git_local_push || { _end_run; return 1; }
-  server_update || { _end_run; return 1; }
+  # Push is optional — images deploy via SCP; compose syncs via rsync
+  git_local_push || log_warn "git step failed — continuing (SCP/rsync deploy does not need GitHub)"
+  # Soft git pull on server (may be behind if push skipped)
+  if ! server_update; then
+    log_warn "server git pull failed — continuing with rsync'd compose files"
+  fi
   set +e
   checks_all
   local chk=$?
