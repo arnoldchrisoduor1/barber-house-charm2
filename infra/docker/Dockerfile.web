@@ -1,20 +1,27 @@
-# Prebuilt web image — requires apps/web/prebuilt-next.tar.gz in repo.
-FROM node:22-alpine AS runner
-WORKDIR /app
+# Build the Next.js app on the machine that runs compose (dwlabs2).
+FROM node:22-alpine AS build
 
+RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
+
+WORKDIR /src
+COPY . .
+
+ARG NEXT_PUBLIC_API_URL=https://api.wellness.hauseoftech.com
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV API_URL=http://api:8080
+
+RUN pnpm install --frozen-lockfile \
+ && pnpm --filter @haus/web build
+
+FROM node:22-alpine AS runner
+
+WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV HOSTNAME=0.0.0.0
 
-COPY apps/web/prebuilt-next.tar.gz /tmp/prebuilt-next.tar.gz
-
-RUN mkdir -p /tmp/next && \
-    tar -xzf /tmp/prebuilt-next.tar.gz -C /tmp/next && \
-    cp -a /tmp/next/standalone/. . && \
-    mkdir -p apps/web/.next/static && \
-    cp -a /tmp/next/static/. apps/web/.next/static/ && \
-    rm -rf /tmp/next /tmp/prebuilt-next.tar.gz
-
+COPY --from=build /src/apps/web/.next/standalone ./
+COPY --from=build /src/apps/web/.next/static ./apps/web/.next/static
 COPY apps/web/public ./apps/web/public
 COPY infra/docker/docker-entrypoint-web.sh /docker-entrypoint.sh
 RUN sed -i 's/\r$//' /docker-entrypoint.sh && chmod +x /docker-entrypoint.sh

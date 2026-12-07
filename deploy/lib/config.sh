@@ -4,11 +4,11 @@
 DEPLOY_CONFIG_FILE="${DEPLOY_ROOT}/deploy.config"
 
 # Defaults — Haus of Wellness on shared droplet with Haus of Tech landing
-DEPLOY_HOST="${DEPLOY_HOST:-204.48.30.58}"
+DEPLOY_HOST="${DEPLOY_HOST:-77.216.213.105}"
 DEPLOY_USER="${DEPLOY_USER:-root}"
 DEPLOY_SSH_KEY="${DEPLOY_SSH_KEY:-$HOME/.ssh/id_ed25519}"
 DEPLOY_SSH_ALIAS="${DEPLOY_SSH_ALIAS:-wellness-deploy}"
-DEPLOY_REMOTE_DIR="${DEPLOY_REMOTE_DIR:-/opt/haus-of-wellness}"
+DEPLOY_REMOTE_DIR="${DEPLOY_REMOTE_DIR:-/opt/hauseoftech/barber-house-charm2}"
 DEPLOY_APP_SUBDIR="${DEPLOY_APP_SUBDIR:-infra/docker}"
 DEPLOY_DOMAIN="${DEPLOY_DOMAIN:-wellness.hauseoftech.com}"
 DEPLOY_API_DOMAIN="${DEPLOY_API_DOMAIN:-api.wellness.hauseoftech.com}"
