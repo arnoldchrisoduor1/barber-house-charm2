@@ -42,17 +42,17 @@ services:
       - "8025:8025"
 
   minio:
-    image: quay.io/minio/minio:latest
-    command: server /data --console-address ":9001"
+    image: bitnamilegacy/minio:latest
     env_file: .env
     environment:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY}
       MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY}
+      MINIO_DEFAULT_BUCKETS: ${S3_BUCKET:-haus-media}
     ports:
       - "19000:9000"
       - "19001:9001"
     volumes:
-      - miniodata:/data
+      - miniodata:/bitnami/minio/data
 
   migrate:
     image: haus-wellness-api:deploy
