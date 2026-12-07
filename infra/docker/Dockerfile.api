@@ -9,6 +9,8 @@ WORKDIR /src/apps/api
 RUN go mod download
 
 COPY apps/api/ ./
+# Go 1.25 requires the transitive sum that older local builds did not record.
+RUN go get github.com/mattn/go-runewidth@v0.0.23
 RUN CGO_ENABLED=0 go build -o /out/api ./cmd/api \
  && CGO_ENABLED=0 go build -o /out/worker ./cmd/worker \
  && CGO_ENABLED=0 go build -o /out/migrate ./cmd/migrate \
